@@ -1,7 +1,7 @@
 // Service worker: lets the app open and work with no signal (e.g. in a gym basement).
 // Bump CACHE when app files change so phones pick up the new version.
-const CACHE = 'reprivals-v19';
-const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'exercises.js', 'body.js', 'icons.js', 'plan.js', 'config.js', 'cloud.js', 'manifest.json', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'reprivals-v20';
+const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'exercises.js', 'body.js', 'icons.js', 'plan.js', 'config.js', 'cloud.js', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
   // cache: 'reload' skips the browser's own cache so the offline copy is always the newest version
