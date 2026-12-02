@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111114">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Rep Rivals">
+  <title>Rep Rivals — Workout Tracker</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 id="view-title">Workout</h1>
+    <button class="gear" data-act="nav" data-view="settings" aria-label="Settings">⚙️</button>
+  </header>
+
+  <main id="view"></main>
+
+  <!-- Rest timer (shown while resting) -->
+  <div id="rest" class="rest hidden">
+    <div class="rest-progress"><div id="rest-fill"></div></div>
+    <div class="rest-row">
+      <span class="rest-label">Rest</span>
+      <span id="rest-time" class="rest-time">1:30</span>
+      <button class="chip" data-act="rest-minus">−15</button>
+      <button class="chip" data-act="rest-plus">+15</button>
+      <button class="chip" data-act="rest-skip">Skip</button>
+    </div>
+  </div>
+
+  <nav class="tabbar">
+    <button data-act="nav" data-view="workout" class="tab active"><span class="ti svg"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><rect x="7" y="10.5" width="10" height="3" rx="1"/><rect x="4.5" y="6" width="3" height="12" rx="1"/><rect x="16.5" y="6" width="3" height="12" rx="1"/><rect x="1.5" y="8.5" width="3" height="7" rx="1"/><rect x="19.5" y="8.5" width="3" height="7" rx="1"/></svg></span>Workout</button>
+    <button data-act="nav" data-view="plan" class="tab"><span class="ti">📋</span>Plan</button>
+    <button data-act="nav" data-view="history" class="tab"><span class="ti">📅</span>History</button>
+    <button data-act="nav" data-view="body" class="tab"><span class="ti">💪</span>Body</button>
+    <button data-act="nav" data-view="records" class="tab"><span class="ti">🏆</span>Records</button>
+    <button data-act="nav" data-view="rivals" class="tab"><span class="ti">⚔️</span>Rivals</button>
+  </nav>
+
+  <div id="modal" class="modal hidden"><div class="sheet" id="sheet"></div></div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="exercises.js"></script>
+  <script src="body.js"></script>
+  <script src="icons.js"></script>
+  <script src="plan.js"></script>
+  <script src="config.js"></script>
+  <!-- Online library loads in the background so the app opens instantly, even with no signal -->
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script src="cloud.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
