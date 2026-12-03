@@ -370,4 +370,96 @@ button:disabled { opacity: 0.6; cursor: default; }
 .tab .ti.svg { filter: none; opacity: 1; height: 24px; color: var(--muted); }
 .tab.active .ti.svg { color: var(--accent); }
 
+/* =====================================================================
+   Look "A" — Clean & Bold: deeper black, soft purple glow, cards with
+   depth, glowing primary buttons. Overrides the basics above.
+   ===================================================================== */
+:root {
+  --bg: #0d0d11;
+  --card: #17171e;
+  --card-2: #22222c;
+  --line: #26263a;
+  --muted: #8f8fa3;
+  --accent-soft: rgba(124, 92, 255, 0.2);
+  --radius: 18px;
+  --glow: 0 8px 24px rgba(124, 92, 255, 0.45);
+}
+body { background: var(--bg) radial-gradient(120% 340px at 50% 0, rgba(124, 92, 255, 0.2), transparent 70%) no-repeat fixed; }
+.topbar { background: rgba(13, 13, 17, 0.8); border-bottom-color: rgba(124, 92, 255, 0.15); }
+.topbar h1 { font-size: 32px; }
+
+/* Cards & surfaces */
+.card { border: 1px solid var(--line); border-radius: var(--radius); }
+.card.row-btn:active { border-color: rgba(124, 92, 255, 0.5); background: #1b1b24; }
+.sheet { background: #15151c; border-top: 1px solid rgba(124, 92, 255, 0.3); }
+.modal { backdrop-filter: blur(4px); }
+.section { color: var(--muted); font-weight: 700; letter-spacing: 1px; font-size: 14px; margin-top: 24px; }
+
+/* Buttons */
+.btn { border-radius: 14px; }
+.btn.primary { background: linear-gradient(180deg, #8a6cff, #7c5cff); box-shadow: var(--glow); }
+.btn.primary:active { transform: translateY(1px); box-shadow: 0 4px 12px rgba(124, 92, 255, 0.4); }
+.btn.ghost { background: var(--card-2); border: 1px solid var(--line); }
+.chip.on, .seg button.on { box-shadow: 0 4px 14px rgba(124, 92, 255, 0.4); }
+.seg button { border: 1px solid var(--line); }
+
+/* Stats */
+.stats { gap: 8px; margin: 16px 0 14px; }
+.stat { border: 1px solid var(--line); border-radius: 16px; text-align: left; padding: 12px 12px 10px; }
+.stat b { font-size: 36px; }
+.stat span { font-size: 12px; letter-spacing: 0.6px; font-weight: 700; }
+
+/* Workout home: hero with tier badge */
+.hero { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 2px; }
+.hero-text small { font-family: var(--font-label); font-weight: 600; color: #a39cc4; letter-spacing: 0.5px; font-size: 15px; }
+.hero-text h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 40px; line-height: 1; letter-spacing: 1px; text-transform: uppercase; }
+.hero-badge { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 92px; }
+.hero-badge .tier-icon { filter: drop-shadow(0 0 10px rgba(124, 92, 255, 0.45)); }
+.hero-badge span { font-family: var(--font-label); font-weight: 700; font-size: 11px; letter-spacing: 0.8px; text-transform: uppercase; text-align: center; line-height: 1.1; }
+
+/* Today's plan card */
+.today-card { position: relative; overflow: hidden; padding: 18px; border: 1px solid #4a3a9a; background: linear-gradient(150deg, #2a1f5c 0%, #17142b 60%); }
+.today-card::after { content: ''; position: absolute; right: -50px; top: -50px; width: 170px; height: 170px; border-radius: 50%; background: rgba(124, 92, 255, 0.28); filter: blur(34px); pointer-events: none; }
+.today-card > * { position: relative; z-index: 1; }
+.today-card > b { font-size: 38px; margin: 8px 0 0; }
+.today-card.rest { background: var(--card); border-color: var(--line); }
+.today-card.rest::after { display: none; }
+.pill { display: inline-block; font-family: var(--font-label); font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; background: rgba(124, 92, 255, 0.25); color: #c9bbff; padding: 4px 10px; border-radius: 999px; }
+.today-card .tc-sub { display: block; color: #b2abd6; font-family: var(--font-body); text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 14px; margin: 2px 0 12px; }
+.tc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.tc-chips span { font-size: 13px; font-weight: 600; background: rgba(255, 255, 255, 0.08); padding: 5px 10px; border-radius: 8px; }
+.beat { margin: 14px 0 0; font-family: var(--font-label); font-weight: 700; font-size: 16px; letter-spacing: 0.3px; color: var(--gold); }
+.today-card .btn { margin-top: 16px; }
+.plan-cta { border-style: dashed; }
+
+/* List rows with an icon square */
+.row-ico { --ic: #9b7bff; flex: none; width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+  color: var(--ic); background: color-mix(in srgb, var(--ic) 16%, #15151c); border: 1px solid color-mix(in srgb, var(--ic) 35%, transparent); }
+.row-main { flex: 1; min-width: 0; }
+.row-main small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-btn .arrow { color: var(--accent); }
+
+/* Active workout */
+.entry h3 { color: var(--text); }
+.entry { border-left: 3px solid var(--accent); }
+.set-row input { border-radius: 10px; }
+.check { border-radius: 10px; }
+.set-row.done .check { box-shadow: 0 4px 12px rgba(51, 194, 127, 0.35); }
+.rest { background: rgba(21, 21, 28, 0.96); backdrop-filter: blur(10px); }
+#rest-fill { background: linear-gradient(90deg, #7c5cff, #b08cff); }
+
+/* Tab bar */
+.tabbar { background: rgba(17, 17, 22, 0.94); border-top-color: #22222c; }
+.tab { position: relative; }
+.tab.active { color: #a58fff; }
+.tab.active::before { content: ''; position: absolute; top: 0; width: 28px; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+
+/* Other screens: a touch of glow on highlights */
+.overall { background: linear-gradient(160deg, #221a46, var(--card-2) 70%); border: 1px solid var(--line); }
+.plan-day.today { box-shadow: 0 0 0 1px var(--accent), 0 6px 20px rgba(124, 92, 255, 0.2); }
+.split-opt.on { box-shadow: 0 6px 18px rgba(124, 92, 255, 0.2); }
+.cal-day.sel { box-shadow: var(--glow); }
+.avatar { background: linear-gradient(135deg, #7c5cff, #c05cff); color: #fff; }
+.toast { border: 1px solid var(--line); border-radius: 14px; }
+
 .hidden { display: none !important; }

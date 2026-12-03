@@ -609,7 +609,14 @@ function renderWorkout() {
   const weekSets = thisWeek.reduce((n, w) => n + workoutStats(w).sets, 0);
   const seen = new Set();
   const recent = [...state.workouts].reverse().filter((w) => (seen.has(w.name) ? false : seen.add(w.name))).slice(0, 5);
+  const ot = overallTier();
+  const name = (cloud.profile && cloud.profile.display_name) || state.name;
+  const dateStr = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
   return `
+    <section class="hero">
+      <div class="hero-text"><small>${esc(dateStr)}</small><h2>${name ? `Let's work, ${esc(name.split(' ')[0])}` : "Let's work"}</h2></div>
+      ${ot !== null ? `<button class="hero-badge" data-act="nav" data-view="records" aria-label="Your strength tier">${tierIcon(ot, 52)}<span style="color:${TIERS[ot].color}">${esc(TIERS[ot].name)}</span></button>` : ''}
+    </section>
     <section class="stats">
       <div class="stat"><b>${thisWeek.length}</b><span>workouts this week</span></div>
       <div class="stat"><b>${weekSets}</b><span>sets this week</span></div>
@@ -621,7 +628,8 @@ function renderWorkout() {
       <h2 class="section">Repeat a past workout</h2>
       ${recent.map((w) => `
         <button class="card row-btn" data-act="repeat" data-id="${w.id}">
-          <div><b>${esc(w.name)}</b><small>${w.entries.map((e) => esc(getEx(e.exId).name)).join(', ')}</small></div>
+          ${workoutIcon(w)}
+          <div class="row-main"><b>${esc(w.name)}</b><small>${w.entries.map((e) => esc(getEx(e.exId).name)).join(', ')}</small></div>
           <span class="arrow">›</span>
         </button>`).join('')}
     ` : `<p class="empty">Your workouts will show up here. Tap <b>Start empty workout</b> and add your first exercise.</p>`}
@@ -632,12 +640,80 @@ function renderTodayCard() {
   if (!state.plan) return `<button class="card row-btn plan-cta" data-act="nav" data-view="plan"><div><b>Get a workout plan</b><small>Pick a split and your gym's equipment, and Rep Rivals builds your week.</small></div><span class="arrow">›</span></button>`;
   const t = todayIdx(), day = state.plan.schedule[t];
   if (!day) return `<section class="card today-card rest"><small>Today</small><b>Rest day</b><p class="note">Recovery is where the gains happen. See you tomorrow.</p></section>`;
+  const names = day.items.map((it) => getEx(it.exId).name);
+  const beat = beatLast(day.items);
   return `
     <section class="card today-card">
-      <small>Today · ${WEEKDAYS[t]}</small><b>${esc(day.label)}</b>
-      <p class="note">${day.items.map((it) => esc(getEx(it.exId).name)).join(', ')}</p>
+      <span class="pill">Today · ${WEEKDAYS[t]}</span><b>${esc(day.label)}</b>
+      <small class="tc-sub">${names.length} exercise${names.length === 1 ? '' : 's'}</small>
+      <div class="tc-chips">${names.slice(0, 3).map((n) => `<span>${esc(n)}</span>`).join('')}${names.length > 3 ? `<span>+${names.length - 3}</span>` : ''}</div>
+      ${beat ? `<p class="beat">★ Beat last ${esc(beat.name.toLowerCase())}: ${esc(beat.label)}</p>` : ''}
       <button class="btn primary wide big" data-act="plan-start" data-d="${t}">Start ${esc(day.label)}</button>
     </section>`;
+}
+
+// The first lift in today's plan you've done before, and your best set from last time
+function beatLast(items) {
+  for (const it of items) {
+    const ex = getEx(it.exId);
+    if (isCardio(ex)) continue;
+    const last = lastSession(it.exId);
+    if (!last || !last.length) continue;
+    const best = last.reduce((a, s) => (e1rm(num(s.weight), num(s.reps)) > e1rm(num(a.weight), num(a.reps)) || (!num(a.weight) && num(s.reps) > num(a.reps)) ? s : a));
+    return { name: ex.name, label: num(best.weight) ? `${fmtNum(num(best.weight))} ${state.units} × ${num(best.reps)}` : `${num(best.reps)} reps` };
+  }
+  return null;
+}
+
+// ---------- Workout-type icons (little pictures for workout lists) ----------
+const WORKOUT_ICONS = {
+  push:   { color: '#9b7bff', svg: '<rect x="2" y="4" width="2.5" height="7" rx="1"/><rect x="19.5" y="4" width="2.5" height="7" rx="1"/><rect x="4.5" y="6.5" width="15" height="2" rx="1"/><path d="M8 20v-6M5.5 16.5 8 14l2.5 2.5M16 20v-6M13.5 16.5 16 14l2.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' },
+  pull:   { color: '#2fb7c4', svg: '<rect x="2" y="3" width="20" height="2.2" rx="1.1"/><path d="M7 5.2 9.5 11M17 5.2 14.5 11M9.5 11h5l-.8 9h-3.4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="8.3" r="2.2"/>' },
+  legs:   { color: '#ff8a3d', svg: '<path d="M6.5 3.5 15 10.5 10.5 19.5h6" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>' },
+  upper:  { color: '#4f8cff', svg: '<path d="M3 7.5C5 5 8 4.5 9.5 4.5h5c1.5 0 4.5.5 6.5 3l-2.5 2.2-1.5-1.2-.8 12h-8.4l-.8-12-1.5 1.2z"/>' },
+  full:   { color: '#3fbf7f', svg: '<circle cx="12" cy="4" r="2.4"/><path d="M4 7.5l5 2.5h6l5-2.5M12 10v5M12 15l-4.5 6.5M12 15l4.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' },
+  arms:   { color: '#ff5d8f', svg: '<path d="M4 20c-.8-4 .5-8 3-11l2.5-4.2c.6-1 2-1.3 2.8-.4l.9 1-1.6 1.5-.6-.3-1.6 3.2c2-1.1 5.2-1.4 7.5.4 2.6 2 2.7 6 .8 8.4-1.7 1.9-4.3 1.9-6.3 1.4z"/>' },
+  core:   { color: '#ffc93c', svg: '<rect x="6" y="3" width="5.2" height="5" rx="1.6"/><rect x="12.8" y="3" width="5.2" height="5" rx="1.6"/><rect x="6" y="9.5" width="5.2" height="5" rx="1.6"/><rect x="12.8" y="9.5" width="5.2" height="5" rx="1.6"/><rect x="6.5" y="16" width="4.7" height="5" rx="1.6"/><rect x="12.8" y="16" width="4.7" height="5" rx="1.6"/>' },
+  cardio: { color: '#ff4d5e', svg: '<path d="M12 20.5S3 15 3 9a4.5 4.5 0 0 1 9-1 4.5 4.5 0 0 1 9 1c0 6-9 11.5-9 11.5z" opacity=".35"/><path d="M3 12h4.5l1.8-3 2.6 6 2-4 1.2 1H21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' },
+  other:  { color: '#9a9aa6', svg: '<rect x="7" y="10.5" width="10" height="3" rx="1"/><rect x="4.5" y="6" width="3" height="12" rx="1"/><rect x="16.5" y="6" width="3" height="12" rx="1"/><rect x="1.5" y="8.5" width="3" height="7" rx="1"/><rect x="19.5" y="8.5" width="3" height="7" rx="1"/>' }
+};
+
+// Decide a workout's type: from its name first ("Push A", "Leg day"), otherwise from the muscles it hit
+function workoutType(w) {
+  const n = (w.name || '').toLowerCase();
+  const byName = [[/full|total/, 'full'], [/leg|lower|squat|glute/, 'legs'], [/upper/, 'upper'], [/push|chest|shoulder/, 'push'], [/pull|back/, 'pull'], [/\barms?\b|bicep|tricep|\bguns\b/, 'arms'], [/core|\babs?\b/, 'core'], [/cardio|\brun|bike|hiit/, 'cardio']];
+  for (const [re, type] of byName) if (re.test(n)) return type;
+  const g = {};
+  let total = 0;
+  w.entries.forEach((e) => {
+    const ex = getEx(e.exId);
+    const grp = isCardio(ex) ? 'Cardio' : primaryGroup(ex);
+    const sets = Math.max(1, e.sets.length);
+    g[grp] = (g[grp] || 0) + sets; total += sets;
+  });
+  if (!total) return 'other';
+  const share = (...k) => k.reduce((s, x) => s + (g[x] || 0), 0) / total;
+  if (share('Cardio') >= 0.5) return 'cardio';
+  if (share('Legs') >= 0.6) return 'legs';
+  if (share('Core') >= 0.6) return 'core';
+  if (share('Arms') >= 0.6) return 'arms';
+  if (share('Legs') >= 0.25) return 'full';
+  if (share('Chest', 'Shoulders') >= 0.6) return 'push';
+  if (share('Back') >= 0.5) return 'pull';
+  return 'upper';
+}
+
+function workoutIcon(w) {
+  const ic = WORKOUT_ICONS[workoutType(w)];
+  return `<span class="row-ico" style="--ic:${ic.color}"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">${ic.svg}</svg></span>`;
+}
+
+// Average tier across ranked lifts (same as the Records tab), or null if none yet
+function overallTier() {
+  const lifts = [...new Set(state.workouts.flatMap((w) => w.entries.map((e) => e.exId)))].filter(tierRanked);
+  const infos = lifts.map((id) => tierInfo(id)).filter((t) => t && !t.needsBw);
+  if (!infos.length) return null;
+  return Math.floor(infos.reduce((n, t) => n + t.idx, 0) / infos.length);
 }
 
 function renderActive() {
