@@ -106,8 +106,8 @@ main { max-width: 560px; margin: 0 auto; padding: 16px; }
 .set-row.done .check { background: var(--good); color: #fff; }
 .del { color: #5c5c66; font-size: 18px; }
 
-/* Rest timer */
-.rest {
+/* Rest timer (only the timer bar itself: rest-day cards also use the class "rest") */
+#rest.rest {
   position: fixed; left: 0; right: 0; bottom: calc(var(--nav-h) + var(--safe-b)); z-index: 9;
   background: #22222a; border-top: 1px solid var(--line);
 }
@@ -264,6 +264,34 @@ main { max-width: 560px; margin: 0 auto; padding: 16px; }
 .pd-ex { font-weight: 600; }
 .pd-sr { font-family: var(--font-label); font-weight: 700; color: var(--muted); }
 .icon-btn.swap { font-size: 16px; color: var(--accent); }
+/* Effort cue, per-workout set warning, "OK" split tag */
+.pd-eff { display: block; font-weight: 500; font-size: 12px; color: var(--muted); margin-top: 1px; }
+.target .eff { color: var(--accent); font-weight: 700; }
+.pd-warn { margin: 6px 0 2px; padding: 8px 10px; border-radius: 8px; background: rgba(255, 201, 60, 0.1); color: #ffc93c; font-size: 13px; line-height: 1.35; }
+.rec-tag.ok { background: rgba(154, 154, 166, 0.18); color: var(--muted); }
+/* Custom week picker + editing a plan day */
+.custom-days label.is-rest { color: var(--muted); }
+.pd-addday { margin-top: 6px; font-size: 14px; }
+.pd-foot { display: flex; gap: 8px; margin-top: 8px; }
+.pd-foot .btn { margin: 0; }
+.pd-foot .grow { flex: 1; }
+.pd-empty { display: block !important; color: var(--muted); font-style: italic; }
+.pd-tag { font-family: var(--font-label); font-weight: 700; font-size: 13px; letter-spacing: 0.5px; text-transform: uppercase; color: var(--accent); }
+.pd-name { display: block; margin: 8px 0 4px; font-size: 13px; color: var(--muted); }
+.pd-name input { display: block; width: 100%; margin-top: 4px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card-2); color: var(--text); outline: none; font-size: 16px; }
+.pd-name input:focus { border-color: var(--accent); }
+.pd-list.editing li { grid-template-columns: 1fr auto; row-gap: 2px; padding: 8px 0; }
+.pd-list.editing .pd-ex { grid-column: 1 / -1; }
+.pd-sets { display: flex; align-items: center; gap: 4px; }
+.pd-sets b { min-width: 18px; text-align: center; font-family: var(--font-label); font-size: 17px; }
+.pd-sets small { color: var(--muted); font-size: 12px; margin-right: 2px; }
+.pd-tools { display: flex; justify-content: flex-end; gap: 2px; }
+.pd-tools .icon-btn:disabled { opacity: 0.25; }
+.icon-btn.danger { color: var(--bad, #ff4d5e); }
+.pd-edit-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+.pd-edit-foot .btn { margin: 0; }
+.pd-edit-foot .link.danger { margin-left: 0; }
+.icon-btn.danger { color: var(--danger); }
 .vol-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .vchip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; background: var(--card-2); font-size: 13px; }
 .vchip i { width: 8px; height: 8px; border-radius: 50%; }
@@ -445,7 +473,7 @@ body { background: var(--bg) radial-gradient(120% 340px at 50% 0, rgba(124, 92, 
 .set-row input { border-radius: 10px; }
 .check { border-radius: 10px; }
 .set-row.done .check { box-shadow: 0 4px 12px rgba(51, 194, 127, 0.35); }
-.rest { background: rgba(21, 21, 28, 0.96); backdrop-filter: blur(10px); }
+#rest.rest { background: rgba(21, 21, 28, 0.96); backdrop-filter: blur(10px); }
 #rest-fill { background: linear-gradient(90deg, #7c5cff, #b08cff); }
 
 /* Tab bar */
@@ -461,5 +489,31 @@ body { background: var(--bg) radial-gradient(120% 340px at 50% 0, rgba(124, 92, 
 .cal-day.sel { box-shadow: var(--glow); }
 .avatar { background: linear-gradient(135deg, #7c5cff, #c05cff); color: #fff; }
 .toast { border: 1px solid var(--line); border-radius: 14px; }
+
+/* ---------- Flexes, challenge flags, votes (Phase 4b) ---------- */
+.flex-card { padding: 14px; }
+.flex-top { display: flex; align-items: center; gap: 10px; }
+.flex-top .f-name { flex: 1; min-width: 0; }
+.flex-top .f-name b { font-size: 16px; }
+.flex-lift { margin: 12px 0 2px; padding: 12px 14px; border-radius: 14px; background: linear-gradient(150deg, #2a1f5c, #17142b 70%); border: 1px solid #4a3a9a; }
+.flex-lift small { display: block; font-family: var(--font-label); font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: #b2abd6; font-size: 13px; }
+.flex-lift b { display: block; font-family: var(--font-display); font-weight: 400; font-size: 38px; letter-spacing: 1px; line-height: 1.05; }
+.pr-kind { font-family: var(--font-label); font-weight: 700; font-size: 14px; color: var(--gold); letter-spacing: 0.3px; }
+.flag-btn { margin-top: 10px; }
+.flag-box { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 77, 94, 0.08); border: 1px solid rgba(255, 77, 94, 0.35); }
+.flag-line { margin: 0 0 8px; font-size: 14px; }
+.vote-bar { height: 8px; border-radius: 4px; background: rgba(255, 77, 94, 0.55); overflow: hidden; }
+.vote-bar i { display: block; height: 100%; background: var(--good); }
+.vote-count { display: flex; justify-content: space-between; margin-top: 4px; font-family: var(--font-label); font-weight: 700; font-size: 14px; letter-spacing: 0.3px; }
+.vote-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.vote-btns .btn { margin: 0; }
+.btn.danger-on { background: var(--danger); color: #fff; box-shadow: 0 6px 18px rgba(255, 77, 94, 0.4); }
+.flag-box.verdict.legit { background: var(--good-soft); border-color: rgba(51, 194, 127, 0.4); }
+.flex-card.v-cap .flex-lift { opacity: 0.55; }
+.flex-card.v-cap .flex-lift b { text-decoration: line-through; text-decoration-color: var(--danger); }
+.pr-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pr-item .flex-btn { margin: 0; flex: none; }
+.section .link { float: right; margin-top: 1px; }
+.badge-dot { position: absolute; top: 6px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--danger); color: #fff; font-family: var(--font-label); font-weight: 700; font-size: 12px; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px var(--bg); }
 
 .hidden { display: none !important; }

@@ -70,6 +70,7 @@ const EXERCISES = [
   // Arms
   { id: 'barbell_curl', name: 'Barbell Curl', equipment: 'barbell', muscles: { biceps: 1, forearms: 0.25 } },
   { id: 'db_curl', name: 'Dumbbell Curl', equipment: 'dumbbell', muscles: { biceps: 1, forearms: 0.25 } },
+  { id: 'incline_db_curl', name: 'Incline Dumbbell Curl', equipment: 'dumbbell', muscles: { biceps: 1, forearms: 0.25 } },
   { id: 'hammer_curl', name: 'Hammer Curl', equipment: 'dumbbell', muscles: { biceps: 1, forearms: 0.5 } },
   { id: 'preacher_curl', name: 'Preacher Curl', equipment: 'machine', muscles: { biceps: 1 } },
   { id: 'cable_curl', name: 'Cable Curl', equipment: 'cable', muscles: { biceps: 1 } },
@@ -94,6 +95,7 @@ const EXERCISES = [
   { id: 'db_rdl', name: 'Dumbbell Romanian Deadlift', equipment: 'dumbbell', muscles: { hamstrings: 1, glutes: 1, lower_back: 0.5 } },
   { id: 'db_calf_raise', name: 'Dumbbell Calf Raise', equipment: 'dumbbell', muscles: { calves: 1 } },
   { id: 'leg_curl', name: 'Leg Curl', equipment: 'machine', muscles: { hamstrings: 1 } },
+  { id: 'seated_leg_curl', name: 'Seated Leg Curl', equipment: 'machine', muscles: { hamstrings: 1 } },
   { id: 'leg_extension', name: 'Leg Extension', equipment: 'machine', muscles: { quads: 1 } },
   { id: 'hip_thrust', name: 'Hip Thrust', equipment: 'barbell', muscles: { glutes: 1, hamstrings: 0.5 } },
   { id: 'kb_swing', name: 'Kettlebell Swing', equipment: 'kettlebell', muscles: { glutes: 1, hamstrings: 1, lower_back: 0.5 } },
@@ -108,6 +110,10 @@ const EXERCISES = [
   { id: 'hanging_leg_raise', name: 'Hanging Leg Raise', equipment: 'bodyweight', muscles: { lower_abs: 1, abs: 0.5, obliques: 0.5 } },
   { id: 'ab_wheel', name: 'Ab Wheel Rollout', equipment: 'other', muscles: { abs: 1, lower_abs: 1 } },
   { id: 'russian_twist', name: 'Russian Twist', equipment: 'bodyweight', muscles: { obliques: 1, abs: 0.5, lower_abs: 0.25 } },
+  { id: 'lying_leg_raise', name: 'Lying Leg Raise', equipment: 'bodyweight', muscles: { lower_abs: 1, abs: 0.5 } },
+  { id: 'decline_crunch', name: 'Decline Crunch', equipment: 'bodyweight', muscles: { abs: 1, lower_abs: 0.5 } },
+  { id: 'cable_woodchop', name: 'Cable Woodchop', equipment: 'cable', muscles: { obliques: 1, abs: 0.5 } },
+  { id: 'bicycle_crunch', name: 'Bicycle Crunch', equipment: 'bodyweight', muscles: { obliques: 1, abs: 0.5, lower_abs: 0.5 } },
 
   // Cardio (logged as minutes + distance)
   { id: 'treadmill', name: 'Treadmill', type: 'cardio', equipment: 'cardio', muscles: {} },

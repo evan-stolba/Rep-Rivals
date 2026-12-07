@@ -4,7 +4,8 @@
 const cloud = {
   client: null, session: null, profile: null,
   friends: [], incoming: [], outgoing: [],
-  mode: 'signup', email: '', busy: false, lastSync: null, ready: false
+  mode: 'signup', email: '', busy: false, lastSync: null, ready: false,
+  feed: [], feedLoaded: false, feedError: '', people: {}
 };
 
 const cloudConfigured = () => !!(typeof SUPABASE_URL !== 'undefined' && SUPABASE_URL && SUPABASE_ANON_KEY);
@@ -41,11 +42,14 @@ async function cloudChangePassword(password) {
 }
 async function cloudSignOut() {
   await cloud.client.auth.signOut();
-  Object.assign(cloud, { session: null, profile: null, friends: [], incoming: [], outgoing: [], lastSync: null });
+  Object.assign(cloud, { session: null, profile: null, friends: [], incoming: [], outgoing: [], lastSync: null, feed: [], feedLoaded: false, feedError: '', people: {} });
 }
 async function cloudAfterSignIn() {
   await loadProfile();
-  if (cloud.profile) await Promise.all([loadFriends(), syncWorkouts()]);
+  if (cloud.profile) {
+    await Promise.all([loadFriends(), syncWorkouts()]);
+    await loadFeed().catch(() => {});
+  }
 }
 
 // ----- Profile -----
@@ -107,6 +111,78 @@ async function removeFriend(id) {
   const { error } = await cloud.client.from('friendships').delete().eq('id', id);
   if (error) throw error;
   await loadFriends();
+}
+
+// ----- Flexes, challenge flags and votes (Phase 4b) -----
+const FLAG_HOURS = 48;
+
+// Loads the last 30 days of flexes from you and your rivals, with any flags and votes
+async function loadFeed() {
+  if (!cloud.profile) return;
+  const since = new Date(Date.now() - 30 * 86400000).toISOString();
+  const { data: flexes, error } = await cloud.client.from('flexes').select('*').gte('created_at', since).order('created_at', { ascending: false }).limit(60);
+  if (error) { cloud.feedError = /flexes/.test(error.message) ? 'setup' : error.message; throw error; }
+  cloud.feedError = '';
+  const ids = flexes.map((f) => f.id);
+  let flags = [], votes = [];
+  if (ids.length) {
+    const [a, b] = await Promise.all([
+      cloud.client.from('flex_flags').select('*').in('flex_id', ids),
+      cloud.client.from('flex_votes').select('*').in('flex_id', ids)
+    ]);
+    if (a.error) throw a.error;
+    if (b.error) throw b.error;
+    flags = a.data; votes = b.data;
+  }
+  // Names for everyone involved (posters, flaggers and voters may include rivals of rivals)
+  cloud.people[cloud.profile.id] = cloud.profile;
+  cloud.friends.forEach((r) => { cloud.people[r.person.id || (r.requester === myId() ? r.addressee : r.requester)] = r.person; });
+  const need = [...new Set([...flexes.map((f) => f.user_id), ...flags.map((f) => f.flagger), ...votes.map((v) => v.voter)])].filter((id) => !cloud.people[id]);
+  if (need.length) {
+    const { data: profs } = await cloud.client.from('profiles').select('id, username, display_name').in('id', need);
+    (profs || []).forEach((p) => { cloud.people[p.id] = p; });
+  }
+  cloud.feed = flexes.map((f) => ({
+    ...f,
+    flag: flags.find((g) => g.flex_id === f.id) || null,
+    votes: votes.filter((v) => v.flex_id === f.id)
+  }));
+  cloud.feedLoaded = true;
+}
+
+async function postFlex(f) {
+  const { error } = await cloud.client.from('flexes').insert(f);
+  if (error) throw error;
+  await loadFeed();
+}
+async function deleteFlex(id) {
+  const { error } = await cloud.client.from('flexes').delete().eq('id', id);
+  if (error) throw error;
+  await loadFeed();
+}
+// Throwing the flag also counts as your "cap" vote
+async function flagFlex(id) {
+  const { error } = await cloud.client.from('flex_flags').insert({ flex_id: id });
+  if (error) throw (error.code === '23505' ? new Error('Someone already threw the flag on this one. Go vote.') : error);
+  const { error: e2 } = await cloud.client.from('flex_votes').insert({ flex_id: id, legit: false });
+  if (e2) throw e2;
+  await loadFeed();
+}
+async function voteFlex(id, legit) {
+  const mine = cloud.feed.find((f) => f.id === id)?.votes.find((v) => v.voter === myId());
+  const { error } = mine
+    ? await cloud.client.from('flex_votes').update({ legit }).eq('flex_id', id).eq('voter', myId())
+    : await cloud.client.from('flex_votes').insert({ flex_id: id, legit });
+  if (error) throw error;
+  await loadFeed();
+}
+
+// Where a challenge stands: open (with hours left) or decided. Ties go to the lifter.
+function flagStatus(f) {
+  if (!f.flag) return null;
+  const legit = f.votes.filter((v) => v.legit).length, cap = f.votes.length - legit;
+  const msLeft = new Date(f.flag.created_at).getTime() + FLAG_HOURS * 3600000 - Date.now();
+  return { legit, cap, open: msLeft > 0, hoursLeft: Math.max(1, Math.ceil(msLeft / 3600000)), verdict: cap > legit ? 'cap' : 'legit' };
 }
 
 // ----- Workout backup / sync between devices -----

@@ -33,6 +33,7 @@ let gymEditing = false;     // equipment checklist open
 let swapTarget = null;      // { d, i } plan item being swapped
 let openRecord = null;      // exercise id expanded in Records
 let recordQuery = '';
+let lastFinished = null;    // workout shown in the "Workout complete" summary (for flexing its PRs)
 
 // ---------- Helpers ----------
 const $ = (sel) => document.querySelector(sel);
@@ -346,9 +347,11 @@ const repLabel = (r) => `${r[0]}–${r[1]}`;
 
 function newDraft() {
   const p = state.plan;
-  if (p) return { split: p.split, days: p.days, goal: p.goal, level: p.level, gymId: p.gymId, custom: [...(p.custom || [])] };
-  return { split: 'upper_lower', days: 4, goal: 'muscle', level: 'beginner', gymId: state.gyms[0].id, custom: [] };
+  if (p) return { split: p.split, days: p.days, goal: p.goal, level: p.level, gymId: p.gymId,
+    week: p.week ? [...p.week] : defaultWeek(p.days, p.custom) };
+  return { split: 'upper_lower', days: 4, goal: 'muscle', level: 'beginner', gymId: state.gyms[0].id, week: defaultWeek(4) };
 }
+let planDayEdit = null;     // weekday (0-6) whose exercises are being edited on the Plan tab
 
 function renderPlan() {
   if (!state.plan || planEditing) return renderPlanForm();
@@ -359,29 +362,36 @@ function renderPlanForm() {
   if (!draft) draft = newDraft();
   const d = draft;
   const gym = currentGym(d.gymId);
-  const trainDays = TRAINING_DAYS[d.days];
-  const customTypes = Object.entries(DAY_TYPES).filter(([k]) => k !== 'full_b');
-  while (d.custom.length < trainDays.length) d.custom.push(['push', 'pull', 'legs'][d.custom.length % 3]);
+  const custom = d.split === 'custom';
+  if (!d.week) d.week = defaultWeek(d.days);
+  const customTypes = Object.entries(DAY_TYPES).filter(([k]) => k !== 'full_b' && k !== 'blank');
+  const trainCount = d.week.filter((x) => x !== 'rest').length;
 
   return `
     ${state.plan ? '' : `<section class="card plan-intro"><b>Build your plan</b><p class="note">Answer a few questions and Rep Rivals builds a weekly plan around your schedule and your gym's equipment.</p></section>`}
+    ${custom ? '' : `
     <h2 class="section">Days per week</h2>
     <div class="seg days">${[2, 3, 4, 5, 6, 7].map((n) => `<button class="${d.days === n ? 'on' : ''}" data-act="pd-days" data-v="${n}">${n}</button>`).join('')}</div>
-    ${d.days === 7 ? `<p class="note small-note">Every day it is. Sessions run a little shorter so your body can keep up. Listen to it and take a day off when you need one.</p>` : ''}
+    ${d.days === 7 ? `<p class="note small-note">Every day it is: six lifting days plus a light Sunday (an easy walk and a little core). A seventh hard workout doesn't build more muscle, it just eats into recovery.</p>` : ''}`}
 
     <h2 class="section">Split</h2>
     ${Object.entries(SPLITS).map(([k, s]) => `
       <button class="card split-opt ${d.split === k ? 'on' : ''}" data-act="pd-split" data-v="${k}">
-        <div><b>${s.label}</b>${s.best.includes(d.days) ? '<span class="rec-tag">Good fit</span>' : ''}<small>${s.desc}${s.best.length ? ` · best for ${s.best.length > 1 ? s.best.slice(0, -1).join(', ') + ' or ' + s.best.at(-1) : s.best[0]} days` : ''}</small></div>
+        <div><b>${s.label}</b>${s.best.includes(d.days) ? '<span class="rec-tag">Good fit</span>' : (s.ok || []).includes(d.days) ? '<span class="rec-tag ok">OK</span>' : ''}<small>${s.desc}${s.best.length ? ` · best for ${s.best.length > 1 ? s.best.slice(0, -1).join(', ') + ' or ' + s.best.at(-1) : s.best[0]} days` : ''}${(s.ok || []).includes(d.days) && !s.best.includes(d.days) ? ` · at ${d.days} days each muscle gets trained once a week` : ''}</small></div>
         <span class="radio"></span>
       </button>`).join('')}
-    ${d.split === 'custom' ? `
+    ${custom ? `
+      <h2 class="section">Your week</h2>
       <section class="card form custom-days">
-        ${trainDays.map((wd, n) => `<label>${WEEKDAYS[wd]}
-          <select data-act="pd-custom" data-i="${n}">
-            ${customTypes.map(([k, t]) => `<option value="${k}" ${d.custom[n] === k ? 'selected' : ''}>${t.label}</option>`).join('')}
-            <option value="rest" ${d.custom[n] === 'rest' ? 'selected' : ''}>Rest</option>
+        <p class="note">Pick what you train each day. Choose <b>Pick my own</b> to start a day empty and add your own exercises.</p>
+        ${WEEKDAYS.map((name, wd) => `<label class="${d.week[wd] === 'rest' ? 'is-rest' : ''}">${name}
+          <select data-act="pd-custom" data-i="${wd}">
+            <option value="rest" ${d.week[wd] === 'rest' ? 'selected' : ''}>Rest</option>
+            ${customTypes.map(([k, t]) => `<option value="${k}" ${d.week[wd] === k ? 'selected' : ''}>${t.label}</option>`).join('')}
+            <option value="blank" ${d.week[wd] === 'blank' ? 'selected' : ''}>Pick my own</option>
           </select></label>`).join('')}
+        <p class="note small-note" id="week-count">${trainCount} training day${trainCount === 1 ? '' : 's'} a week. You can change any day's exercises after the plan is built.</p>
+        ${d.week.includes('abs') ? `<p class="note small-note">💡 Tip: a few ab sets at the end of 2–4 workouts usually works better than one big ab day. Either is fine, though.</p>` : ''}
       </section>` : ''}
 
     <h2 class="section">Goal</h2>
@@ -404,6 +414,7 @@ function renderPlanForm() {
         <p class="note">Bodyweight moves like push-ups, crunches and lunges are always available.</p>` : ''}
     </section>
 
+    ${state.plan ? `<p class="note small-note">Rebuilding makes a fresh plan, so exercise changes you made to days will be replaced.</p>` : ''}
     <button class="btn primary wide big" data-act="plan-build">${state.plan ? 'Rebuild my plan' : 'Build my plan'}</button>
     ${state.plan ? `<button class="btn ghost wide" data-act="plan-cancel">Cancel</button>` : ''}`;
 }
@@ -417,17 +428,55 @@ function renderPlanView() {
   const muscles = Object.keys(MUSCLES).sort((a, b) => vol[b] - vol[a]);
   const low = muscles.filter((m) => vol[m] < TARGET_LOW);
 
+  const srLabel = (it) => getEx(it.exId).type === 'cardio' ? 'Cardio' : `${it.sets} × ${repLabel(it.reps)}`;
+  const effSmall = (it) => getEx(it.exId).type === 'cardio' ? '<small class="pd-eff">Easy pace</small>' : `<small class="pd-eff">${effortShort(itemEffort(it, p))}</small>`;
+  const overCap = (day) => {
+    const load = sessionLoad(day.items);
+    const over = Object.keys(load).filter((g) => load[g] > SESSION_CAP + 0.01);
+    return over.length ? `<p class="pd-warn">Over ${SESSION_CAP} sets for ${over.map(capLabel).join(', ')} today. Sets past about ${SESSION_CAP} for one muscle add little; they'd do more on another day.</p>` : '';
+  };
   const dayCard = (day, wd) => {
     const isToday = wd === t;
-    if (!day) return `<section class="card plan-day rest ${isToday ? 'today' : ''}"><div class="pd-head"><span class="pd-wd">${WEEKDAYS[wd]}${isToday ? ' · Today' : ''}</span><b>Rest</b></div></section>`;
+    const wdName = `<span class="pd-wd">${WEEKDAYS[wd]}${isToday ? ' · Today' : ''}</span>`;
+    if (!day) return `<section class="card plan-day rest ${isToday ? 'today' : ''}"><div class="pd-head">${wdName}<b>Rest</b></div>
+      <button class="link pd-addday" data-act="pday-train" data-d="${wd}">+ Train this day</button></section>`;
+    if (planDayEdit === wd) return `
+      <section class="card plan-day editing ${isToday ? 'today' : ''}">
+        <div class="pd-head">${wdName}<span class="pd-tag">Editing</span></div>
+        <label class="pd-name">Day name <input data-act="pday-name" data-d="${wd}" value="${esc(day.label)}" maxlength="30"></label>
+        <ul class="pd-list editing">${day.items.map((it, i) => `
+          <li>
+            <span class="pd-ex">${esc(getEx(it.exId).name)}</span>
+            ${getEx(it.exId).type === 'cardio' ? '<span class="pd-sr">Cardio</span>' : `<span class="pd-sets">
+              <button class="icon-btn" data-act="pday-sets" data-d="${wd}" data-i="${i}" data-v="-1" aria-label="One less set">−</button>
+              <b>${it.sets}</b><small>sets</small>
+              <button class="icon-btn" data-act="pday-sets" data-d="${wd}" data-i="${i}" data-v="1" aria-label="One more set">+</button></span>`}
+            <span class="pd-tools">
+              <button class="icon-btn" data-act="pday-move" data-d="${wd}" data-i="${i}" data-v="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
+              <button class="icon-btn" data-act="pday-move" data-d="${wd}" data-i="${i}" data-v="1" ${i === day.items.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
+              <button class="icon-btn swap" data-act="plan-swap" data-d="${wd}" data-i="${i}" aria-label="Swap exercise">⇄</button>
+              <button class="icon-btn danger" data-act="pday-remove" data-d="${wd}" data-i="${i}" aria-label="Remove exercise">✕</button>
+            </span></li>`).join('') || '<li class="pd-empty">No exercises yet. Add some below.</li>'}
+        </ul>
+        ${overCap(day)}
+        <button class="btn ghost wide small" data-act="pday-add" data-d="${wd}">+ Add exercise</button>
+        <div class="pd-edit-foot">
+          <button class="link danger" data-act="pday-rest" data-d="${wd}">Make it a rest day</button>
+          <button class="btn primary small" data-act="pday-done">Done</button>
+        </div>
+      </section>`;
     return `
       <section class="card plan-day ${isToday ? 'today' : ''}">
-        <div class="pd-head"><span class="pd-wd">${WEEKDAYS[wd]}${isToday ? ' · Today' : ''}</span><b>${esc(day.label)}</b></div>
+        <div class="pd-head">${wdName}<b>${esc(day.label)}</b></div>
         <ul class="pd-list">${day.items.map((it, i) => `
-          <li><span class="pd-ex">${esc(getEx(it.exId).name)}</span><span class="pd-sr">${it.sets} × ${repLabel(it.reps)}</span>
-          <button class="icon-btn swap" data-act="plan-swap" data-d="${wd}" data-i="${i}" aria-label="Swap exercise">⇄</button></li>`).join('')}
+          <li><span class="pd-ex">${esc(getEx(it.exId).name)}${effSmall(it)}</span><span class="pd-sr">${srLabel(it)}</span>
+          <button class="icon-btn swap" data-act="plan-swap" data-d="${wd}" data-i="${i}" aria-label="Swap exercise">⇄</button></li>`).join('') || '<li class="pd-empty">No exercises yet.</li>'}
         </ul>
-        <button class="btn ${isToday ? 'primary' : 'ghost'} wide small" data-act="plan-start" data-d="${wd}">Start ${esc(day.label)}</button>
+        ${overCap(day)}
+        <div class="pd-foot">
+          <button class="btn ghost small" data-act="pday-edit" data-d="${wd}">✎ Edit day</button>
+          ${day.items.length ? `<button class="btn ${isToday ? 'primary' : 'ghost'} small grow" data-act="plan-start" data-d="${wd}">Start ${esc(day.label)}</button>` : ''}
+        </div>
       </section>`;
   };
 
@@ -436,6 +485,7 @@ function renderPlanView() {
       <div><b>${SPLITS[p.split].label}</b><small>${p.days} days/week · ${goal.label} · ${LEVELS[p.level].label} · ${esc(gym.name)}</small></div>
       <button class="btn ghost small" data-act="plan-edit">Edit</button>
     </section>
+    <p class="note small-note"><b>"Reps left"</b> means how many more good reps you could have done when you stop the set. Ending 1–3 short builds about as much muscle as going all-out, with less fatigue.</p>
     <p class="note small-note">Rest about ${fmtDur(goal.rest * 1000)} between sets. ${state.restSeconds !== goal.rest ? `<button class="link" data-act="plan-rest" data-v="${goal.rest}">Set my rest timer to ${fmtDur(goal.rest * 1000)}</button>` : ''}</p>
     ${[t, ...[0, 1, 2, 3, 4, 5, 6].filter((x) => x !== t)].map((wd) => dayCard(p.schedule[wd], wd)).join('')}
     <h2 class="section">Weekly sets per muscle</h2>
@@ -459,11 +509,24 @@ function openSwap(wd, i) {
     }).join('') : '<p class="empty">No alternatives with your equipment.</p>'}</div>`);
 }
 
+// How hard a plan exercise should be (older plans didn't store it, so work it out)
+function itemEffort(it, plan) { return it.effort || effortFor(plan.goal, plan.level, it.role); }
+
+function addToPlanDay(wd, exId) {
+  const day = state.plan && state.plan.schedule[wd];
+  if (!day) { closeModal(); render(); return; }
+  if (day.items.some((it) => it.exId === exId)) { toast('Already in this day'); return; }
+  day.items.push(planItemFor(exId, state.plan));
+  save(); closeModal(); render();
+  toast(`Added ${esc(getEx(exId).name)}`);
+}
+
 function startPlanDay(wd) {
   const day = state.plan.schedule[wd];
+  if (!day || !day.items.length) { toast('Add some exercises to this day first'); return; }
   const go = () => {
     newWorkout(day.label, day.items.map((it) => ({
-      exId: it.exId, target: { sets: it.sets, reps: it.reps },
+      exId: it.exId, target: { sets: it.sets, reps: it.reps, effort: itemEffort(it, state.plan), role: it.role, beginner: state.plan.level === 'beginner' },
       sets: Array.from({ length: it.sets }, blankSet)
     })));
   };
@@ -475,16 +538,41 @@ function startPlanDay(wd) {
 }
 
 // Progression tip based on last session vs. the plan's rep range
+// Rule: double progression. Work up to the top of the rep range on every set, then add weight and start back near the bottom.
+// Beginners on big lifts add weight every time they complete their sets. Stuck 3 sessions in a row: drop about 10%.
 function progressionTip(entry) {
   if (!entry.target) return '';
   const ex = getEx(entry.exId);
-  const prev = lastSession(entry.exId);
+  if (isCardio(ex)) return 'Keep it easy: you should be able to hold a conversation.';
   const [lo, hi] = entry.target.reps;
-  if (!prev || !prev.length || isCardio(ex)) return `Aim for ${lo}–${hi} reps. Pick a weight that's hard by the last rep.`;
-  const step = state.units === 'kg' ? '2.5 kg' : '5 lb';
-  if (prev.every((s) => num(s.reps) >= hi)) return `💡 You hit ${hi}+ reps on every set last time. Try ${step} more.`;
-  if (prev.some((s) => num(s.reps) < lo)) return `Stay at this weight until every set reaches ${lo}+ reps.`;
-  return `Beat last time: one more rep on any set counts.`;
+  const eff = entry.target.effort;
+  const effTxt = eff ? (eff[0] === 0 ? ' Take the last set to failure.' : ` Stop each set with ${eff[0]}–${eff[1]} reps left.`) : '';
+  const prev = lastSession(entry.exId);
+  if (!prev || !prev.length) return `Pick a weight you can do ${lo}–${hi} times.${effTxt}`;
+  const lowerBody = primaryGroup(ex) === 'Legs' && entry.target.role === 'c';
+  const noWeight = prev.every((s) => !num(s.weight));
+  const step = noWeight ? 'a harder version or some extra weight'
+    : state.units === 'kg' ? (lowerBody ? '5 kg' : '2.5 kg') : (lowerBody ? '10 lb' : '5 lb');
+  const recent = recentSessions(entry.exId, 3);
+  if (recent.length === 3 && recent.every((ss) => ss.some((s) => num(s.reps) < lo)))
+    return `📉 Under ${lo} reps three sessions in a row. Drop the weight about 10% and build back up. That's normal, not a step back.`;
+  if (entry.target.beginner && entry.target.role === 'c' && prev.every((s) => num(s.reps) >= lo))
+    return `💡 You hit ${lo}+ reps on every set last time. Add ${step} today.`;
+  if (prev.every((s) => num(s.reps) >= hi)) return `💡 You hit ${hi}+ reps on every set last time. Add ${step} today and aim for ${lo}+ reps.`;
+  const same = noWeight ? '' : 'Same weight as last time. ';
+  if (prev.some((s) => num(s.reps) < lo)) return `${same}Get every set to ${lo}+ reps.${effTxt}`;
+  return `${same}Beat last time by a rep on any set. Once every set hits ${hi}, add ${step}.`;
+}
+
+// The last few finished sessions of an exercise, newest first (each = its done sets)
+function recentSessions(exId, n) {
+  const out = [];
+  for (let i = state.workouts.length - 1; i >= 0 && out.length < n; i--) {
+    const entry = state.workouts[i].entries.find((e) => e.exId === exId);
+    const done = entry ? entry.sets.filter((s) => s.done) : [];
+    if (done.length) out.push(done);
+  }
+  return out;
 }
 
 // ---------- Rivals tab (Phase 4a: account, friends, backup) ----------
@@ -492,7 +580,7 @@ function renderRivals() {
   const soon = `
     <section class="card coming">
       <b>Coming next</b>
-      <ul><li>💪 Flex on your rivals when you hit a PR</li><li>🚩 Challenge flags and group votes</li><li>🏆 Tournaments: gym visits, strength score, cardio and more</li></ul>
+      <ul><li>🏆 Tournaments: gym visits, strength score, cardio and more</li><li>📸 Camera-only photo proof for flexes</li><li>🔔 Phone notifications when you get flexed on</li></ul>
     </section>`;
   if (!cloudConfigured()) {
     return `<section class="card rivals-hero"><b>Rivals</b><p class="note">Accounts, friends and competitions switch on once the online database is connected. Everything else works offline right now.</p></section>${soon}`;
@@ -544,11 +632,9 @@ function renderRivals() {
       <div class="f-name"><b>${esc(p.display_name)}</b><small>@${esc(p.username)}</small></div>
       <button class="btn ghost small" data-act="cl-signout">Sign out</button>
     </section>
-    <section class="card sync-card">
-      <span>☁️ ${synced} · ${state.workouts.length} workout${state.workouts.length === 1 ? '' : 's'}</span>
-      <button class="link" data-act="cl-sync" ${busy}>${cloud.busy ? 'Syncing…' : 'Sync now'}</button>
-    </section>
-    <p class="note small-note">Signed in as ${esc(cloud.session.user.email || '')} · <button class="link" data-act="cl-password">Change password</button></p>
+
+    <h2 class="section">Flexes <button class="link" data-act="feed-refresh" ${busy}>Refresh</button></h2>
+    ${renderFeed()}
 
     <h2 class="section">Add a rival</h2>
     <section class="card add-friend">
@@ -566,7 +652,124 @@ function renderRivals() {
         : `<p class="note">No rivals yet. Share your username <b>@${esc(p.username)}</b> with friends, or add theirs above.</p>`}
       ${cloud.outgoing.length ? `<p class="note pending">Waiting on: ${cloud.outgoing.map((r) => '@' + esc(r.person.username)).join(', ')}</p>` : ''}
     </section>
+
+    <h2 class="section">Account</h2>
+    <section class="card sync-card">
+      <span>☁️ ${synced} · ${state.workouts.length} workout${state.workouts.length === 1 ? '' : 's'}</span>
+      <button class="link" data-act="cl-sync" ${busy}>${cloud.busy ? 'Syncing…' : 'Sync now'}</button>
+    </section>
+    <p class="note small-note">Signed in as ${esc(cloud.session.user.email || '')} · <button class="link" data-act="cl-password">Change password</button></p>
     ${soon}`;
+}
+
+function timeAgo(iso) {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  if (s < 7 * 86400) return `${Math.floor(s / 86400)}d ago`;
+  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function renderFeed() {
+  if (cloud.feedError === 'setup') return `<section class="card"><p class="note">Flexes need a quick database update. Run <b>supabase/schema-flexes.sql</b> in Supabase (SQL Editor → New query → Run).</p></section>`;
+  if (!cloud.feedLoaded) return `<section class="card"><p class="note">Loading flexes…</p></section>`;
+  if (!cloud.feed.length) return `<section class="card flex-empty"><p class="note">No flexes yet. Hit a PR, then tap <b>Flex it 💪</b> on the workout summary, and your rivals will see it here.</p></section>`;
+  const me = myId(), busy = cloud.busy ? 'disabled' : '';
+  return cloud.feed.map((f) => {
+    const who = cloud.people[f.user_id] || { display_name: 'Someone', username: '?' };
+    const mine = f.user_id === me;
+    const st = flagStatus(f);
+    const myVote = f.votes.find((v) => v.voter === me);
+    const lift = num(f.weight) ? `${fmtNum(num(f.weight))} ${f.unit} × ${f.reps}` : `${f.reps} reps`;
+    let status = '';
+    if (!st) {
+      status = mine ? '' : `<button class="btn ghost small flag-btn" data-act="flex-flag" data-id="${f.id}" ${busy}>🚩 Challenge</button>`;
+    } else {
+      const flagger = cloud.people[f.flag.flagger]?.display_name || 'A rival';
+      const total = st.legit + st.cap;
+      const bar = `<div class="vote-bar"><i style="width:${total ? Math.round((st.legit / total) * 100) : 50}%"></i></div>
+        <div class="vote-count"><span>✅ Legit ${st.legit}</span><span>Cap ${st.cap} 🧢</span></div>`;
+      if (st.open) {
+        status = `<div class="flag-box">
+          <p class="flag-line">🚩 <b>${esc(flagger)}</b> threw the challenge flag · ${st.hoursLeft}h left to vote</p>
+          ${bar}
+          ${mine ? '<p class="note small-note">Your rivals are voting on this one. Ties go to you.</p>' : `
+          <div class="vote-btns">
+            <button class="btn small ${myVote && myVote.legit ? 'primary' : 'ghost'}" data-act="flex-vote" data-id="${f.id}" data-v="1" ${busy}>✅ Legit</button>
+            <button class="btn small ${myVote && !myVote.legit ? 'danger-on' : 'ghost'}" data-act="flex-vote" data-id="${f.id}" data-v="0" ${busy}>🧢 Cap</button>
+          </div>`}
+        </div>`;
+      } else {
+        status = `<div class="flag-box verdict ${st.verdict}">
+          <p class="flag-line">${st.verdict === 'cap' ? '🧢 <b>Verdict: Cap.</b> The rivals didn\'t buy it.' : '✅ <b>Verdict: Legit.</b> Challenge denied.'}</p>
+          ${bar}
+        </div>`;
+      }
+    }
+    return `
+      <section class="card flex-card ${st && !st.open ? 'v-' + st.verdict : ''}">
+        <div class="flex-top">
+          <div class="avatar">${esc((who.display_name || '?')[0].toUpperCase())}</div>
+          <div class="f-name"><b>${mine ? 'You flexed' : `${esc(who.display_name)} just flexed on you`}</b><small>${timeAgo(f.created_at)}${mine ? '' : ` · @${esc(who.username)}`}</small></div>
+          ${mine ? `<button class="icon-btn" data-act="flex-del" data-id="${f.id}" aria-label="Delete flex">✕</button>` : ''}
+        </div>
+        <div class="flex-lift">
+          <small>${esc(f.ex_name)}</small>
+          <b>${esc(lift)}</b>
+          ${f.kind ? `<span class="pr-kind">🏆 ${esc(f.kind)}</span>` : ''}
+        </div>
+        ${status}
+      </section>`;
+  }).join('');
+}
+
+// ---------- Flex notifications (in-app) ----------
+// "Seen" = anything newer than the last time you opened the Rivals tab
+const SEEN_KEY = 'rr.flexSeen';
+const toasted = new Set();
+function unseenFlexes() {
+  if (!cloud.profile) return [];
+  const seen = +localStorage.getItem(SEEN_KEY) || 0, me = myId();
+  return cloud.feed.filter((f) => (f.user_id !== me && new Date(f.created_at).getTime() > seen)
+    || (f.user_id === me && f.flag && f.flag.flagger !== me && new Date(f.flag.created_at).getTime() > seen));
+}
+function updateRivalsBadge() {
+  const tab = document.querySelector('.tab[data-view="rivals"]');
+  if (!tab) return;
+  if (view === 'rivals' && cloud.feedLoaded) localStorage.setItem(SEEN_KEY, String(Date.now()));
+  const n = view === 'rivals' ? 0 : unseenFlexes().length;
+  let dot = tab.querySelector('.badge-dot');
+  if (!n) { if (dot) dot.remove(); return; }
+  if (!dot) { dot = document.createElement('span'); dot.className = 'badge-dot'; tab.appendChild(dot); }
+  dot.textContent = n > 9 ? '9+' : n;
+}
+// Pop a toast for flexes that arrived since you last looked (once each)
+function announceFlexes() {
+  if (view === 'rivals') return;
+  const me = myId();
+  const fresh = unseenFlexes().filter((f) => !toasted.has(f.id + (f.flag ? 'f' : '')));
+  fresh.forEach((f) => toasted.add(f.id + (f.flag ? 'f' : '')));
+  if (!fresh.length) return;
+  const f = fresh[0];
+  const msg = f.user_id === me
+    ? `🚩 <b>${esc(cloud.people[f.flag.flagger]?.display_name || 'A rival')}</b> challenged your ${esc(f.ex_name)} flex`
+    : `💪 <b>${esc(cloud.people[f.user_id]?.display_name || 'A rival')}</b> just flexed on you`;
+  toast(msg + (fresh.length > 1 ? ` <small>+${fresh.length - 1} more</small>` : ''), 'pr');
+}
+let feedTimer = null, feedLoading = false;
+async function refreshFeed() {
+  if (!cloud.profile || feedLoading || document.hidden) return;
+  feedLoading = true;
+  try { await loadFeed(); } catch (e) { /* stay quiet in the background */ }
+  feedLoading = false;
+  const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  if (view === 'rivals' && !cloud.busy && !typing) render(); else updateRivalsBadge();
+  announceFlexes();
+}
+function startFeedPolling() {
+  if (feedTimer) return;
+  feedTimer = setInterval(refreshFeed, 60000);
 }
 
 // Run an online action: show busy state, catch errors as a toast, re-render when done
@@ -584,6 +787,8 @@ function friendlyError(e) {
   if (/already registered|already exists/i.test(m)) return 'That email already has an account. Tap "Sign in" instead.';
   if (/password.*(at least|short|weak)/i.test(m)) return 'That password is too weak. Use at least 8 characters.';
   if (/rate limit|too many/i.test(m)) return 'Too many tries. Wait a minute and try again.';
+  if (/flex/i.test(m) && /does not exist|schema cache/i.test(m)) return 'Flexes need a quick database update first (supabase/schema-flexes.sql).';
+  if (/row-level security/i.test(m)) return "That's not allowed. You can only do this with your rivals.";
   return m;
 }
 // Background sync after workouts change (quiet unless something goes wrong)
@@ -600,6 +805,7 @@ function render() {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === view));
   const html = { workout: renderWorkout, plan: renderPlan, history: renderHistory, body: renderBody, records: renderRecords, rivals: renderRivals, settings: renderSettings }[view]();
   $('#view').innerHTML = html;
+  updateRivalsBadge();
 }
 
 function renderWorkout() {
@@ -648,7 +854,8 @@ function renderTodayCard() {
       <small class="tc-sub">${names.length} exercise${names.length === 1 ? '' : 's'}</small>
       <div class="tc-chips">${names.slice(0, 3).map((n) => `<span>${esc(n)}</span>`).join('')}${names.length > 3 ? `<span>+${names.length - 3}</span>` : ''}</div>
       ${beat ? `<p class="beat">★ Beat last ${esc(beat.name.toLowerCase())}: ${esc(beat.label)}</p>` : ''}
-      <button class="btn primary wide big" data-act="plan-start" data-d="${t}">Start ${esc(day.label)}</button>
+      ${names.length ? `<button class="btn primary wide big" data-act="plan-start" data-d="${t}">Start ${esc(day.label)}</button>`
+        : `<button class="btn primary wide big" data-act="nav" data-view="plan">Add exercises in Plan</button>`}
     </section>`;
 }
 
@@ -742,7 +949,7 @@ function renderEntry(entry, i) {
         <h3>${esc(ex.name)}</h3>
         <button class="icon-btn" data-act="remove-ex" data-e="${i}" aria-label="Remove exercise">✕</button>
       </div>
-      ${entry.target ? `<p class="target">Target: ${entry.target.sets} × ${repLabel(entry.target.reps)} reps</p>` : ''}
+      ${entry.target ? `<p class="target">Target: ${cardio ? 'easy pace' : `${entry.target.sets} × ${repLabel(entry.target.reps)} reps${entry.target.effort ? ` · <span class="eff">${effortShort(entry.target.effort)}</span>` : ''}`}</p>` : ''}
       <p class="last">${prev.length ? 'Last time: ' + prev.map((s) => setLabel(ex, s)).join(' · ') : 'First time logging this one'}</p>
       ${entry.target ? `<p class="tip">${progressionTip(entry)}</p>` : ''}
       <div class="set-row head"><span>Set</span><span>Previous</span><span>${cols[0]}</span><span>${cols[1]}</span><span>✓</span><span></span></div>
@@ -891,10 +1098,12 @@ function renderSettings() {
 }
 
 // ---------- Exercise picker ----------
-function openPicker() {
-  picker = { q: '', group: 'All' };
+// planWd: a weekday number when adding to a plan day, otherwise adds to the workout in progress
+function openPicker(planWd = null) {
+  picker = { q: '', group: 'All', plan: planWd };
+  const title = planWd === null ? 'Add exercise' : `Add to ${esc(state.plan.schedule[planWd].label)}`;
   openModal(`
-    <div class="sheet-head"><h2>Add exercise</h2><button class="icon-btn" data-act="close-modal">✕</button></div>
+    <div class="sheet-head"><h2>${title}</h2><button class="icon-btn" data-act="close-modal">✕</button></div>
     <input class="search" id="picker-q" data-act="picker-search" placeholder="Search exercises" autocomplete="off">
     <div class="chips" id="picker-groups"></div>
     <div id="picker-list" class="picker-list"></div>`);
@@ -1049,7 +1258,12 @@ function completeWorkout() {
   save(); stopRest(); render();
   cloudSyncSoon(); // back it up if signed in
   const st = workoutStats(w);
-  const prList = w.entries.flatMap((e) => e.sets.filter((s) => s.pr).map((s) => `<li>🏆 ${esc(getEx(e.exId).name)}: ${setLabel(getEx(e.exId), s)} <small>(${s.pr})</small></li>`));
+  lastFinished = w;
+  const canFlex = !!cloud.profile;
+  const prList = w.entries.flatMap((e, ei) => e.sets.map((s, si) => !s.pr ? '' : `
+    <li class="pr-item"><div>🏆 ${esc(getEx(e.exId).name)}: ${setLabel(getEx(e.exId), s)} <small>(${s.pr})</small></div>
+      ${canFlex ? `<button class="btn primary small flex-btn" data-act="flex-pr" data-e="${ei}" data-s="${si}">Flex it 💪</button>` : ''}</li>`).filter(Boolean));
+  const flexHint = prList.length && !canFlex && cloudConfigured() ? '<p class="note small-note">Sign in on the Rivals tab to flex PRs on your friends.</p>' : '';
   openModal(`
     <div class="summary">
       <div class="big-emoji">💪</div>
@@ -1060,7 +1274,7 @@ function completeWorkout() {
         <div class="stat"><b>${st.sets}</b><span>sets</span></div>
         <div class="stat"><b>${fmtNum(st.volume)}</b><span>${state.units} lifted</span></div>
       </section>
-      ${prList.length ? `<h3>New PRs</h3><ul class="pr-list">${prList.join('')}</ul>` : ''}
+      ${prList.length ? `<h3>New PRs</h3><ul class="pr-list">${prList.join('')}</ul>${flexHint}` : ''}
       <button class="btn primary wide" data-act="close-modal">Done</button>
     </div>`);
 }
@@ -1075,7 +1289,30 @@ document.addEventListener('click', (ev) => {
   // A tap on an out-of-date screen (the workout changed underneath it): just redraw instead of failing
   if (d.e !== undefined && (!entry || (d.s !== undefined && !entry.sets[+d.s]))) { render(); return; }
   switch (d.act) {
-    case 'nav': view = d.view; render(); window.scrollTo(0, 0); break;
+    case 'nav': view = d.view; planDayEdit = null; render(); window.scrollTo(0, 0); if (view === 'rivals') refreshFeed(); break;
+    case 'feed-refresh': cloudRun(async () => { await loadFriends(); await loadFeed(); }); break;
+    case 'flex-pr': {
+      const w2 = lastFinished, e = w2 && w2.entries[+d.e], s = e && e.sets[+d.s];
+      if (!s) break;
+      const ex = getEx(e.exId);
+      t.disabled = true; t.textContent = 'Flexing…';
+      postFlex({ workout_id: w2.id, ex_id: e.exId, ex_name: ex.name.slice(0, 60), weight: num(s.weight) || null, reps: Math.round(num(s.reps)), unit: state.units, kind: s.pr })
+        .then(() => { t.textContent = 'Flexed ✓'; t.classList.replace('primary', 'ghost'); toast(`💪 Flexed your ${esc(ex.name)} on your rivals`); })
+        .catch((err) => { t.disabled = false; t.textContent = 'Flex it 💪'; toast(esc(friendlyError(err))); });
+      break;
+    }
+    case 'flex-del':
+      ask('Delete this flex?', 'Your rivals will no longer see it, along with any challenge and votes on it.', [
+        { label: 'Delete', kind: 'primary', fn: () => cloudRun(() => deleteFlex(+d.id), 'Flex deleted') }, { label: 'Keep it' }]);
+      break;
+    case 'flex-flag': {
+      const f = cloud.feed.find((x) => x.id === +d.id);
+      const who = f && cloud.people[f.user_id]?.display_name;
+      ask('Throw the challenge flag?', `Think ${esc(who || 'they')} didn't really hit that? Your rivals get 48 hours to vote Legit or Cap. Your flag counts as a Cap vote. Ties go to the lifter.`, [
+        { label: '🚩 Throw it', kind: 'primary', fn: () => cloudRun(() => flagFlex(+d.id), 'Flag thrown. Let the people decide.') }, { label: 'Never mind' }]);
+      break;
+    }
+    case 'flex-vote': cloudRun(() => voteFlex(+d.id, d.v === '1'), d.v === '1' ? 'Voted Legit ✅' : 'Voted Cap 🧢'); break;
     case 'start': newWorkout(); break;
     case 'repeat': {
       const src = state.workouts.find((x) => x.id === d.id);
@@ -1085,6 +1322,8 @@ document.addEventListener('click', (ev) => {
     case 'add-ex': openPicker(); setTimeout(() => $('#picker-q')?.focus(), 50); break;
     case 'picker-group': picker.group = d.v; renderPickerList(); break;
     case 'pick':
+      if (picker.plan !== null && picker.plan !== undefined) { addToPlanDay(picker.plan, d.id); break; }
+      if (!w) { closeModal(); render(); break; }
       w.entries.push({ exId: d.id, sets: [blankSet(), blankSet(), blankSet()] });
       save(); closeModal(); render();
       setTimeout(() => document.querySelectorAll('.entry')[w.entries.length - 1]?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
@@ -1096,6 +1335,8 @@ document.addEventListener('click', (ev) => {
       const ex = { id: 'c_' + uid(), name, equipment: $('#cx-equip').value, muscles: { [$('#cx-muscle').value]: 1 }, custom: true };
       if ($('#cx-type').value === 'cardio') { ex.type = 'cardio'; ex.muscles = {}; }
       state.customExercises.push(ex);
+      if (picker.plan !== null && picker.plan !== undefined) { addToPlanDay(picker.plan, ex.id); break; }
+      if (!w) { save(); closeModal(); render(); break; }
       w.entries.push({ exId: ex.id, sets: [blankSet(), blankSet(), blankSet()] });
       save(); closeModal(); render();
       break;
@@ -1227,12 +1468,14 @@ document.addEventListener('click', (ev) => {
     }
     case 'plan-build': {
       const gym = currentGym(draft.gymId);
-      state.plan = generatePlan({ ...draft, gymId: gym.id, equipment: [...gym.equipment], custom: draft.split === 'custom' ? draft.custom.slice(0, draft.days) : [] });
-      planEditing = false; gymEditing = false; draft = null; save(); render(); window.scrollTo(0, 0);
+      const custom = draft.split === 'custom';
+      if (custom && !draft.week.some((x) => x !== 'rest')) { toast('Pick at least one training day'); break; }
+      state.plan = generatePlan({ ...draft, gymId: gym.id, equipment: [...gym.equipment], week: custom ? [...draft.week] : null, custom: [] });
+      planDayEdit = null; planEditing = false; gymEditing = false; draft = null; save(); render(); window.scrollTo(0, 0);
       toast('Plan ready 💪');
       break;
     }
-    case 'plan-edit': planEditing = true; draft = newDraft(); render(); window.scrollTo(0, 0); break;
+    case 'plan-edit': planDayEdit = null; planEditing = true; draft = newDraft(); render(); window.scrollTo(0, 0); break;
     case 'plan-cancel': planEditing = false; gymEditing = false; draft = null; render(); break;
     case 'plan-del':
       ask('Delete your plan?', 'Your logged workouts stay. Only the weekly plan is removed.', [
@@ -1244,6 +1487,34 @@ document.addEventListener('click', (ev) => {
       const it = state.plan.schedule[swapTarget.wd].items[swapTarget.i];
       it.exId = d.id; save(); closeModal(); render(); break;
     }
+    // ----- Editing a plan day -----
+    case 'pday-edit': planDayEdit = +d.d; render(); break;
+    case 'pday-done': planDayEdit = null; save(); render(); break;
+    case 'pday-add': openPicker(+d.d); setTimeout(() => $('#picker-q')?.focus(), 50); break;
+    case 'pday-remove': {
+      const day = state.plan.schedule[+d.d];
+      if (!day || !day.items[+d.i]) { render(); break; }
+      day.items.splice(+d.i, 1); save(); render(); break;
+    }
+    case 'pday-move': {
+      const items = state.plan.schedule[+d.d]?.items, i = +d.i, j = i + +d.v;
+      if (!items || j < 0 || j >= items.length) break;
+      [items[i], items[j]] = [items[j], items[i]]; save(); render(); break;
+    }
+    case 'pday-sets': {
+      const it = state.plan.schedule[+d.d]?.items[+d.i];
+      if (!it) { render(); break; }
+      it.sets = Math.min(10, Math.max(1, it.sets + +d.v)); save(); render(); break;
+    }
+    case 'pday-train': {
+      state.plan.schedule[+d.d] = { type: 'blank', label: 'My workout', items: [] };
+      planDayEdit = +d.d; save(); render(); break;
+    }
+    case 'pday-rest':
+      ask(`Make ${WEEKDAYS[+d.d]} a rest day?`, 'Its exercises will be removed from your plan. Your logged workouts stay.', [
+        { label: 'Make it a rest day', kind: 'primary', fn: () => { state.plan.schedule[+d.d] = null; planDayEdit = null; save(); render(); } },
+        { label: 'Cancel' }]);
+      break;
     case 'plan-rest': state.restSeconds = +d.v; save(); render(); toast(`Rest timer set to ${fmtDur(+d.v * 1000)}`); break;
     case 'body-prev': bodyWeek--; render(); break;
     case 'body-next': if (bodyWeek < 0) { bodyWeek++; render(); } break;
@@ -1302,7 +1573,12 @@ document.addEventListener('change', (ev) => {
   // Bodyweight typed on the Records page: refresh tiers once they finish typing
   if (ev.target.dataset.act === 'set-bw' && view === 'records') { $('#tiers').innerHTML = renderTiers(); return; }
   if (ev.target.dataset.act === 'pd-gym') { draft.gymId = ev.target.value; render(); return; }
-  if (ev.target.dataset.act === 'pd-custom') { draft.custom[+ev.target.dataset.i] = ev.target.value; return; }
+  if (ev.target.dataset.act === 'pd-custom') { draft.week[+ev.target.dataset.i] = ev.target.value; render(); return; }
+  if (ev.target.dataset.act === 'pday-name') {
+    const day = state.plan?.schedule[+ev.target.dataset.d];
+    if (day) { day.label = ev.target.value.trim().slice(0, 30) || 'My workout'; save(); }
+    return;
+  }
   if (ev.target.dataset.act === 'gym-name') { render(); return; }
   if (ev.target.id !== 'import-file') return;
   const file = ev.target.files[0];
@@ -1318,7 +1594,7 @@ document.addEventListener('change', (ev) => {
 });
 
 // Keep the timer honest when the phone is locked or the app is in the background
-document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); refreshFeed(); } });
 
 // Offline support
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -1327,5 +1603,9 @@ render();
 
 // Online features connect after the page (and the online library) has loaded
 window.addEventListener('load', () => {
-  cloudInit().catch(() => { cloud.ready = true; }).finally(() => { if (view === 'rivals') render(); });
+  cloudInit().catch(() => { cloud.ready = true; }).finally(() => {
+    if (view === 'rivals') render(); else updateRivalsBadge();
+    announceFlexes();
+    startFeedPolling();
+  });
 });
